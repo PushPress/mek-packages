@@ -85,8 +85,8 @@ dependencies {
     // lands, no Terminal SDK release (4.x or 5.x) avoids this on its own.
     implementation platform("com.squareup.okhttp3:okhttp-bom:5.3.2")
 
-    implementation "com.stripe:stripeterminal-taptopay:4.6.0"
-    implementation "com.stripe:stripeterminal-core:4.6.0"
+    implementation "com.stripe:stripeterminal-taptopay:5.8.2"
+    implementation "com.stripe:stripeterminal-core:5.8.2"
 }
 
 spotless {
