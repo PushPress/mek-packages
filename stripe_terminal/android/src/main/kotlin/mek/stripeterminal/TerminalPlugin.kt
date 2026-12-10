@@ -11,18 +11,19 @@ import com.stripe.stripeterminal.external.callable.ReaderCallback
 import com.stripe.stripeterminal.external.callable.RefundCallback
 import com.stripe.stripeterminal.external.callable.SetupIntentCallback
 import com.stripe.stripeterminal.external.models.AllowRedisplay
-import com.stripe.stripeterminal.external.models.CollectConfiguration
+import com.stripe.stripeterminal.external.models.CollectPaymentIntentConfiguration
+import com.stripe.stripeterminal.external.models.CollectRefundConfiguration
+import com.stripe.stripeterminal.external.models.CollectSetupIntentConfiguration
+import com.stripe.stripeterminal.external.models.CustomerCancellation
 import com.stripe.stripeterminal.external.models.DeviceType
 import com.stripe.stripeterminal.external.models.ListLocationsParameters
 import com.stripe.stripeterminal.external.models.Location
 import com.stripe.stripeterminal.external.models.PaymentIntent
 import com.stripe.stripeterminal.external.models.Reader
 import com.stripe.stripeterminal.external.models.Refund
-import com.stripe.stripeterminal.external.models.RefundConfiguration
 import com.stripe.stripeterminal.external.models.RefundParameters
 import com.stripe.stripeterminal.external.models.SetupIntent
 import com.stripe.stripeterminal.external.models.SetupIntentCancellationParameters
-import com.stripe.stripeterminal.external.models.SetupIntentConfiguration
 import com.stripe.stripeterminal.external.models.SetupIntentParameters
 import com.stripe.stripeterminal.external.models.TerminalException
 import com.stripe.stripeterminal.log.LogLevel
@@ -113,16 +114,17 @@ class TerminalPlatformPlugin(
         }
 
         val delegate = TerminalDelegatePlugin(handlers)
-        Terminal.initTerminal(
+        Terminal.init(
             applicationContext,
             if (shouldPrintLogs) LogLevel.VERBOSE else LogLevel.NONE,
             delegate,
-            delegate
+            delegate,
+            null
         )
     }
 
     override fun onClearCachedCredentials() {
-        terminal.clearCachedCredentials();
+        terminal.clearCachedCredentials().error?.let { throw it.toPlatformError() }
         clean()
     }
 
@@ -270,13 +272,13 @@ class TerminalPlatformPlugin(
     ) {
         val paymentIntent = findPaymentIntent(paymentIntentId)
         val config =
-            CollectConfiguration.Builder()
+            CollectPaymentIntentConfiguration.Builder()
                 .setSurchargeNotice(surchargeNotice)
                 .setRequestDynamicCurrencyConversion(requestDynamicCurrencyConversion)
                 .skipTipping(skipTipping)
                 .setTippingConfiguration(tippingConfiguration?.toHost())
                 .updatePaymentIntent(shouldUpdatePaymentIntent)
-                .setEnableCustomerCancellation(customerCancellationEnabled)
+                .setCustomerCancellation(customerCancellation(customerCancellationEnabled))
                 .setAllowRedisplay(allowRedisplay.toHost())
 
         cancelablesCollectPaymentMethod[operationId] =
@@ -409,8 +411,8 @@ class TerminalPlatformPlugin(
     ) {
         val setupIntent = findSetupIntent(setupIntentId)
         val config =
-            SetupIntentConfiguration.Builder()
-                .setEnableCustomerCancellation(customerCancellationEnabled)
+            CollectSetupIntentConfiguration.Builder()
+                .setCustomerCancellation(customerCancellation(customerCancellationEnabled))
 
 
         cancelablesCollectSetupIntentPaymentMethod[operationId] =
@@ -500,21 +502,18 @@ class TerminalPlatformPlugin(
         customerCancellationEnabled: Boolean
     ) {
         val config =
-            RefundConfiguration.Builder().setEnableCustomerCancellation(customerCancellationEnabled)
+            CollectRefundConfiguration.Builder()
+                .setCustomerCancellation(customerCancellation(customerCancellationEnabled))
 
         cancelablesCollectRefundPaymentMethod[operationId] =
             terminal.collectRefundPaymentMethod(
-                RefundParameters.Builder(
-                    chargeId = chargeId,
-                    amount = amount,
-                    currency = currency
-                )
-                    .let {
-                        metadata?.let(it::setMetadata)
-                        reverseTransfer?.let(it::setReverseTransfer)
-                        refundApplicationFee?.let(it::setRefundApplicationFee)
-                        it.build()
-                    },
+                RefundParameters.ByChargeId(chargeId, amount, currency)
+                    .apply {
+                        metadata?.let { this.metadata = it }
+                        reverseTransfer?.let { this.reverseTransfer = it }
+                        refundApplicationFee?.let { this.refundApplicationFee = it }
+                    }
+                    .build(),
 
                 config = config.build(),
                 callback =
@@ -647,3 +646,6 @@ class EmptyCallback : Callback {
 
     override fun onSuccess() {}
 }
+
+private fun customerCancellation(enabled: Boolean): CustomerCancellation =
+    if (enabled) CustomerCancellation.ENABLE_IF_AVAILABLE else CustomerCancellation.DISABLE_IF_AVAILABLE

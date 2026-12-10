@@ -1,5 +1,6 @@
 
 # Unreleased (PushPress fork)
+- feat(android): bumped Stripe Terminal Android to `5.8.2`, which needs only `ACCESS_COARSE_LOCATION`. `ACCESS_FINE_LOCATION` is now declared with `maxSdkVersion="30"` (BLE scanning on Android 11 and lower) and `BLUETOOTH_SCAN` with `neverForLocation`, for Google Play's Minimum Scope Location policy. The Dart API is unchanged. Handoff readers and the Verifone P400 are no longer supported on Android, the new `RECONNECTING` status reports as `connecting`, and `clearCachedCredentials` now throws if a reader is still connected.
 - fix(android): keep every `com.squareup.okhttp3` module on one version via the okhttp BOM. Apps that also depend on `flutter_stripe` >= 12.5.0 got okhttp 5.3.2 promoted over Stripe Terminal's okhttp-tls 4.12.0, which threw `NoClassDefFoundError: okhttp3/internal/Util` inside `ApiClient.activateReader` and left every reader connection hanging with no error surfaced. See [stripe-terminal-android#700](https://github.com/stripe/stripe-terminal-android/issues/700).
 - feat(ios): added Stripe Reader S710 support (`StripeTerminal` 4.7.3 + the missing `DeviceType.toApi()` cases).
 
